@@ -5,10 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#0F6E56">
 <title>数学学习工作台</title>
+<!-- iOS 加到主屏幕后全屏运行：去掉 Safari 顶部地址栏和底部工具栏 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="数学工作台">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
-<link rel="stylesheet" href="styles.css?v34">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="styles.css?v36">
 </head>
 <body>
 
@@ -106,7 +110,7 @@
     </div>
 
     <div id="reviewCardPane" class="hidden">
-      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡：94 周执行表里的每周回炉专题按序号排好，另加 <b>2 项补充</b>（分数意义与比较、分数约分与加减——错题集里有但执行表没收），标出建议完成周与日期。每一项都<b>列了题目</b>：点「看题目／题意」能看到这个专题是什么意思、怎么认出来、典型例题（带解法答案），以及你已上传的该专题在册错题。<b>本周只做 3 题</b>（易／中／难各 1）：全对就过关，剩下的同类题不用刷；错 1 道下周只做同类 3 道；错 2 道以上升级重点。打钩标准是<b>这 3 道连对 2 次</b>，计算失误放每日 15 题保温。回炉固定周末 15–20 分钟，到点就停。回炉＝只做当时错过的题，不看视频；94 项主回炉打钩与「本周打卡 → 回炉专题」同步，2 项补充独立打钩。</p></div>
+      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡：94 周执行表里的每周回炉专题按序号排好，另加 <b>5 项补充</b>（分数意义与比较、分数约分与加减、必胜策略、等量代换、错中求解——错题集里有但执行表没收），标出建议完成周与日期。每一项都<b>列了题目</b>：点「看题目／题意」能看到这个专题是什么意思、怎么认出来、典型例题（带解法答案），以及你已上传的该专题在册错题。<b>本周只做 3 题</b>（易／中／难各 1）：全对就过关，剩下的同类题不用刷；错 1 道下周只做同类 3 道；错 2 道以上升级重点。打钩标准是<b>这 3 道连对 2 次</b>，计算失误放每日 15 题保温。回炉固定周末 15–20 分钟，到点就停。回炉＝只做当时错过的题，不看视频；94 项主回炉打钩与「本周打卡 → 回炉专题」同步，5 项补充独立打钩。排序只改先看哪个、打钩记录不会丢。</p></div>
       <div class="overview-summary" id="rvSummary"></div>
       <div class="filter-row">
         <select id="rvRoundFilter"><option value="">全部轮次</option></select>
@@ -293,15 +297,15 @@
 <div class="toast hidden" id="toast"></div>
 <div id="printArea"></div>
 
-<script src="data.js?v34"></script>
-<script src="weekplan.js?v34"></script>
-<script src="path.js?v34"></script>
-<script src="topics.js?v34"></script>
-<script src="calcguide.js?v34"></script>
-<script src="classify.js?v34"></script>
-<script src="variants.js?v34"></script>
-<script src="calendar.js?v34"></script>
-<script src="sync.js?v34"></script>
-<script src="app.js?v34"></script>
+<script src="data.js?v36"></script>
+<script src="weekplan.js?v36"></script>
+<script src="path.js?v36"></script>
+<script src="topics.js?v36"></script>
+<script src="calcguide.js?v36"></script>
+<script src="classify.js?v36"></script>
+<script src="variants.js?v36"></script>
+<script src="calendar.js?v36"></script>
+<script src="sync.js?v36"></script>
+<script src="app.js?v36"></script>
 </body>
 </html>

@@ -119,6 +119,14 @@ details summary::before{content:"▸ ";}
 .task-item .body b{font-size:13.5px;margin-right:6px}
 .task-item .body p{margin:2px 0 0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .task-item .meta{font-size:11px;color:var(--faint);white-space:nowrap;align-self:center}
+/* v36 · 自定义顺序：每项右侧上下移按钮 + 工具条 */
+.order-row{flex-wrap:wrap;gap:8px;margin:10px 0 2px;padding-top:10px;border-top:1px dashed var(--line)}
+.order-row .hint{flex:1;min-width:180px;margin:0}
+.order-btns{display:flex;flex-direction:column;gap:3px;flex:0 0 auto;align-self:center}
+.order-btns .ob{width:28px;height:26px;line-height:24px;text-align:center;border:1px solid var(--line);background:var(--bg);color:var(--teal-deep);border-radius:7px;font-size:15px;padding:0;cursor:pointer;touch-action:manipulation}
+.order-btns .ob:active{background:var(--teal-bg);border-color:var(--teal)}
+.task-item[draggable=true]{cursor:grab}
+.ord-tag{background:var(--amber-bg);color:var(--amber);border-radius:99px;padding:2px 9px;font-size:11px;font-weight:600}
 
 /* 表单 */
 .field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
