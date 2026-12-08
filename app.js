@@ -6,7 +6,7 @@
 const $  = s => document.querySelector(s);
 const $$ = s => Array.prototype.slice.call(document.querySelectorAll(s));
 const D  = window.APP_DATA;
-const APP_VER = 'v36';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
+const APP_VER = 'v38';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
 const GUIDE = window.TOPIC_GUIDE || {};
 const CALC = window.CALC_GUIDE || {};
 const TASKS = D.tasks;
@@ -796,13 +796,13 @@ function renderHome(){
   const ws=weekState(), total=WPTASKS.length, done=WPTASKS.filter(t=>wpTaskDone(t,ws)).length;
   const rate=total?Math.round(done/total*100):0;
   const cur=currentTask(), ct=wpCurTask();
-  $('#stCurrent').textContent=ct?wpSeq(ct.no):'全部完成';
+  $('#stCurrent').textContent=ct?wpSeq(ct.origNo||ct.no):'全部完成';
   $('#stDone').textContent=`${done} / ${total}`;
   $('#stRate').textContent=rate+'%';
   $('#stWrong').textContent=activeMistakes().length;
   $('#progressBar').style.width=rate+'%';
   if(!$('#page-week')||!$('#page-week').classList.contains('active'))
-    $('#topStage').textContent=ct?`第 ${ct.w}/94 周 · 当前第 ${wpSeq(ct.no)} 项`:'全部任务已完成';
+    $('#topStage').textContent=ct?`第 ${ct.w}/94 周 · 当前第 ${wpSeq(ct.origNo||ct.no)} 项`:'全部任务已完成';
   const due=dueMistakes().length;
   $('#reviewBanner').classList.toggle('hidden',due===0);
   $('#reviewCount').textContent=due+' 题';
@@ -973,7 +973,7 @@ function renderTasks(){
     <div class="btn-row order-row">
       <button class="btn small" data-action="wp-order-suggest">↧ 套用建议顺序</button>
       <button class="btn small ghost" data-action="wp-order-reset">↺ 恢复默认顺序</button>
-      <span class="hint">手机上点每项右侧 <b>↓ ↑</b> 调顺序；电脑上可直接拖动。顺序只影响先学哪个，<b>打钩记录不会丢</b>。</span>
+      <span class="hint">手机上<b>长按一项再拖动</b>到目标位置，或点右侧 <b>↓ ↑</b> 微调；电脑上可直接拖动。顺序只影响先学哪个，<b>打钩记录不会丢</b>；前面的编号是<b>执行表原始序号</b>，不会因拖动改变，方便你看这项本来排第几。</span>
     </div></div>`;
   if(custom){
     /* 自定义顺序：平铺按新序号显示，不再分阶段 */
@@ -1002,7 +1002,7 @@ function wpTaskRowHTML(t,ws,cursor){
   const skObj=sk?ws.skip[t.key]:null;
   return `<div class="task-item ${d?'is-done':''} ${isCur?'is-current':''} ${sk?'is-skipped':''}" data-action="wp-task" data-no="${t.no}" draggable="true" data-drag="wp">
     <button class="tick" data-action="wp-toggle" data-no="${t.no}">${d?'✓':(sk?'⏭':(isCur?'▶':'○'))}</button>
-    <div class="body"><b>${wpSeq(t.no)}</b><span class="wk-pill ${t.kind==='gate'?'alt':''}">${t.kind==='gate'?'阶段测':'视频'}</span>
+    <div class="body"><b>${wpSeq(t.origNo||t.no)}</b><span class="wk-pill ${t.kind==='gate'?'alt':''}">${t.kind==='gate'?'阶段测':'视频'}</span>
       <p>${esc(t.title)}</p>
       <p class="ti-calc">第 ${t.w} 周 · ${esc(t.main||'').slice(0,52)}</p>
       ${sk?`<p class="ti-skip">⏭ 已延后${skObj&&skObj.reason?' · '+esc(skObj.reason):''}</p>`:''}</div>
@@ -1022,7 +1022,7 @@ function wpConfirmDone(no){
   const ws=weekState(), t=WPTASKS.find(x=>x.no===no); if(!t) return;
   if(wpTaskDone(t,ws)||wpTaskSkipped(t,ws)){ wpOpenTask(no); return; }
   const wk=wkAt(t.w)||{};
-  openSheet('处理第 '+wpSeq(no)+' 项', `<div class="card">
+  openSheet('处理第 '+wpDispSeq(no)+' 项', `<div class="card">
     <p class="hint">这一项没有先后限制，<b>现在做或先跳过都可以</b>。点确认才打钩；只是想看看点「返回」即可，进度不变。</p>
     <h3>${esc(t.title)}</h3>
     <p class="hint">${esc(t.stage)} · 第 ${t.w} 周 · ${t.kind==='gate'?'阶段达标测试':'培优A视频'}</p>
@@ -1041,13 +1041,13 @@ function wpDoneYes(no){
   if(ws.skip) delete ws.skip[t.key];
   WK_VIEW=null; save(); closeSheet(); renderAll();
   const nt=wpCurTask();
-  toast('✓ 第 '+wpSeq(no)+' 项完成'+(nt?('，建议下一项：第 '+wpSeq(nt.no)+' 项'):''));
+  toast('✓ 第 '+wpDispSeq(no)+' 项完成'+(nt?('，建议下一项：第 '+wpSeq(nt.origNo||nt.no)+' 项'):''));
 }
 /* 跳过/延后：留原因，游标自动越过这一项 */
 function wpSkipOpen(no){
   const t=WPTASKS.find(x=>x.no===no); if(!t) return;
   const ws=weekState(), old=ws.skip&&ws.skip[t.key];
-  openSheet('跳过第 '+wpSeq(no)+' 项 · 写原因', `<div class="card">
+  openSheet('跳过第 '+wpDispSeq(no)+' 项 · 写原因', `<div class="card">
     <p class="hint">写一个以后看得懂的原因，比如「循环小数想等学完分数再学」。这项会标记 ⏭ 已延后，<b>不算完成</b>，当前建议项自动往后走；以后到「待补清单」一键找回。</p>
     <h3>${esc(t.title)}</h3>
     <label class="lbl">延后原因</label>
@@ -1067,7 +1067,7 @@ function wpSkipSave(no){
   if(t.kind==='gate'&&ws.gate) delete ws.gate[`W${pad2(t.w)}`];
   save(); closeSheet(); renderAll();
   const nt=wpCurTask();
-  toast('⏭ 第 '+wpSeq(no)+' 项已延后'+(nt?('，建议下一项：第 '+wpSeq(nt.no)+' 项'):''));
+  toast('⏭ 第 '+wpDispSeq(no)+' 项已延后'+(nt?('，建议下一项：第 '+wpSeq(nt.origNo||nt.no)+' 项'):''));
 }
 /* 恢复待做：清掉延后标记，回到未完成池 */
 function wpUnskip(no){
@@ -1075,7 +1075,7 @@ function wpUnskip(no){
   const ws=weekState();
   if(ws.skip) delete ws.skip[t.key];
   WK_VIEW=null; save(); closeSheet(); renderAll();
-  toast('第 '+wpSeq(no)+' 项已恢复，当前建议项回到这里');
+  toast('第 '+wpDispSeq(no)+' 项已恢复，当前建议项回到这里');
 }
 function wpDoneRaw(t,ws){
   if(t.kind==='video') return ws.done[t.key];
@@ -1087,7 +1087,7 @@ function wpOpenTask(no){
   const t=WPTASKS.find(x=>x.no===no); if(!t) return;
   const ws=weekState(), wk=wkAt(t.w)||{}, d=wpTaskDone(t,ws), sk=wpTaskSkipped(t,ws), isCur=((no-1)===wpCursor(ws));
   const raw=wpDoneRaw(t,ws), skObj=sk?ws.skip[t.key]:null;
-  openSheet('第 '+wpSeq(no)+' 项 · '+(t.kind==='gate'?'阶段测试':'视频'), `<div class="card">
+  openSheet('第 '+wpDispSeq(no)+' 项 · '+(t.kind==='gate'?'阶段测试':'视频'), `<div class="card">
     <p class="hint">${esc(t.stage)} · 第 ${t.w} 周 · 计划 ${esc(wk.start||'')} ~ ${esc(wk.end||'')}</p>
     <h3>${esc(t.title)}</h3>
     <p class="hint">本周主线：${esc(t.main||'')}</p>
@@ -1113,7 +1113,7 @@ function openDoneList(){
     <div class="done-list">${done.slice().reverse().map(t=>{
       const raw=wpDoneRaw(t,ws);
       return `<div class="done-item">
-        <div class="done-main"><b>${wpSeq(t.no)}</b><span class="wk-pill ${t.kind==='gate'?'alt':''}">${t.kind==='gate'?'阶段测':'视频'}</span> ${esc(t.title)}
+        <div class="done-main"><b>${wpSeq(t.origNo||t.no)}</b><span class="wk-pill ${t.kind==='gate'?'alt':''}">${t.kind==='gate'?'阶段测':'视频'}</span> ${esc(t.title)}
           <small>第 ${t.w} 周 · ${esc(String(raw||'').slice(0,16))} 完成</small></div>
         <div class="done-btns"><button class="btn tiny ghost" data-action="wp-preview" data-no="${t.no}">预览</button>
           <button class="btn tiny ghost danger" data-action="wp-undo" data-no="${t.no}">撤销</button></div>
@@ -1132,7 +1132,7 @@ function openSkipList(){
     <div class="done-list">${list.map(t=>{
       const s=ws.skip[t.key]||{};
       return `<div class="done-item">
-        <div class="done-main"><b>${wpSeq(t.no)}</b><span class="wk-pill alt">延后</span> ${esc(t.title)}
+        <div class="done-main"><b>${wpSeq(t.origNo||t.no)}</b><span class="wk-pill alt">延后</span> ${esc(t.title)}
           <small>第 ${t.w} 周 · ${esc(String(s.at||'').slice(0,16))} 标记 · 原因：${esc(s.reason||'未填')}</small></div>
         <div class="done-btns"><button class="btn tiny ghost" data-action="wp-preview" data-no="${t.no}">预览</button>
           <button class="btn tiny ghost" data-action="wp-unskip" data-no="${t.no}">恢复待做</button></div>
@@ -1144,10 +1144,10 @@ function openSkipList(){
 function wpUndoTask(no){
   const t=WPTASKS.find(x=>x.no===no); if(!t) return;
   const ws=weekState(), raw=wpDoneRaw(t,ws);
-  openSheet('撤销第 '+wpSeq(no)+' 项的完成？', `<div class="card">
+  openSheet('撤销第 '+wpDispSeq(no)+' 项的完成？', `<div class="card">
     <h3>${esc(t.title)}</h3>
     <p class="hint">第 ${t.w} 周 · ${esc(t.stage)} · ${esc(String(raw||'').slice(0,16))} 完成</p>
-    <p class="hint">撤销后建议项回到第 ${wpSeq(no)} 项（不再强制按序，任一项仍可随时做）。<b>错题、每日计算、达标率记录都不受影响</b>——只是家长在改完成标记，孩子学过的内容不会消失。</p>
+    <p class="hint">撤销后建议项回到第 ${wpDispSeq(no)} 项（不再强制按序，任一项仍可随时做）。<b>错题、每日计算、达标率记录都不受影响</b>——只是家长在改完成标记，孩子学过的内容不会消失。</p>
     <div class="btn-row"><button class="btn ghost danger" data-action="wp-undo-yes" data-no="${no}">✓ 确认撤销</button>
       <button class="btn ghost" data-action="done-list">返回，不改</button></div>
   </div>`);
@@ -1157,7 +1157,7 @@ function wpUndoYes(no){
   if(t.kind==='video') delete ws.done[t.key];
   else { delete ws.done[t.key]; if(ws.gate) delete ws.gate[`W${pad2(t.w)}`]; }
   WK_VIEW=null; save(); renderAll();
-  toast('已撤销第 '+wpSeq(no)+' 项，当前任务回到这一项');
+  toast('已撤销第 '+wpDispSeq(no)+' 项，当前任务回到这一项');
   openDoneList();
 }
 function wpViewWeek(v){
@@ -1206,7 +1206,7 @@ function renderOverview(){
           return `<div class="ov-witem">
             <div class="ov-whead"><b>第 ${w.w} 周</b><span>${esc(w.start||'')} ~ ${esc(w.end||'')}</span><span>${wd}/${wt.length} 项</span>${w.test?'<span class="wk-pill alt">阶段测</span>':''}</div>
             <div class="ov-wmain">${esc(w.main||'')}</div>
-            <div class="ov-wtasks">${wt.length?wt.map(t=>`<button class="ov-wtask ${wpTaskDone(t,ws)?'done':''} ${wpTaskSkipped(t,ws)?'skipped':''} ${((t.no-1)===cursor?'cur':'')}" data-action="wp-task" data-no="${t.no}"><em>${wpSeq(t.no)}</em>${esc((t.title||'').slice(0,36))}${wpTaskSkipped(t,ws)?' ⏭延后':((t.no-1)===cursor?' ← 建议':'')}</button>`).join(''):'<span class="hint">本周无新视频：计算 / 错题 / 阶段测</span>'}</div>
+            <div class="ov-wtasks">${wt.length?wt.map(t=>`<button class="ov-wtask ${wpTaskDone(t,ws)?'done':''} ${wpTaskSkipped(t,ws)?'skipped':''} ${((t.no-1)===cursor?'cur':'')}" data-action="wp-task" data-no="${t.no}"><em>${wpSeq(t.origNo||t.no)}</em>${esc((t.title||'').slice(0,36))}${wpTaskSkipped(t,ws)?' ⏭延后':((t.no-1)===cursor?' ← 建议':'')}</button>`).join(''):'<span class="hint">本周无新视频：计算 / 错题 / 阶段测</span>'}</div>
             <div class="ov-wcalc">计算：${(w.calc||[]).map(c=>esc(calcName(c.tag))+' '+c.n+'题').join('、')||'—'} ｜ 回炉：${esc((w.review||[]).join('、')||'—')}</div>
           </div>`;
         }).join('')}
@@ -2624,7 +2624,10 @@ function renderPlan(){
   el.innerHTML=html;
 }
 
+/* v37：手机触摸拖动刚结束时吞掉误触的 click（防止一拖就打开详情） */
+let TOUCH_DRAG_SUPPRESS=0;
 document.addEventListener('click',e=>{
+  if(Date.now()<TOUCH_DRAG_SUPPRESS){ e.preventDefault(); e.stopPropagation(); return; }
   const tab=e.target.closest('.tab[data-tab]');
   if(tab){ goPage(tab.dataset.tab); return; }
   const el=e.target.closest('[data-action]'); if(!el) return;
@@ -2952,9 +2955,14 @@ function buildWPTasks(){
   list.push({ no:list.length+1, w:2, kind:'video', vi:'x', key:'EX/page',
               title:'培优A 三下 第21讲《页码问题》（新学专题）', stage:'三上',
               main:'新学专题：一本书从第 1 页编到最后一页一共用了多少个数字；已知页码总数反求页数。先按 1 位 / 2 位 / 3 位页码分段，再累加。' });
+  /* v38 · origNo = 执行表原始编号，一旦建好永不改变；t.no 只是当前显示位置，拖动会重编。
+     这样拖动后编号仍显示原始序号，家长一眼看出「这项本来在第几位」。 */
+  list.forEach((t,i)=>{ t.origNo=i+1; });
   return list;
 }
 const WPTASKS=buildWPTasks();
+/* 显示编号：按内部位置 no 查回任务的原始编号。打钩/拖动逻辑仍用 t.no，不受影响。 */
+function wpDispSeq(n){ const t=WPTASKS.find(x=>x.no===n); return wpSeq(t&&t.origNo?t.origNo:n); }
 const WPSTAGES=[...new Set(WPW.map(w=>w.stage))];
 
 /* ==================== v26 · 回炉卡 ====================
@@ -2982,6 +2990,7 @@ function buildReviewTasks(){
                 title:topic, round, stage:w.stage,
                 start:w.start, due:w.end, how:w.reviewHow||'' });
   });
+  list.forEach((t,i)=>{ t.origNo=i+1; });  /* v38 原始回炉编号，拖动不改 */
   return list;
 }
 /* v28 · IMA 错题集里有、94 周执行表没收进去的分数类专题。
@@ -3037,14 +3046,14 @@ const RVBONUS=(function(){
   ];
   return spec.map((s,i)=>{
     const wk=WPW.find(x=>x.w===s.w)||{};
-    return {no:95+i, bonusNo:i+1, w:s.w, key:'W'+pad2(s.w)+'/bonus-review', title:s.title,
+    return {no:95+i, origNo:95+i, bonusNo:i+1, w:s.w, key:'W'+pad2(s.w)+'/bonus-review', title:s.title,
             round:'补充', stage:wk.stage||'补充', start:wk.start||'', due:wk.end||'',
             how:'周末抽 3 题线下做，连对 2 次再打钩', bonus:true,
             guide:{intro:s.intro,signal:s.signal,examples:s.examples}};
   });
 })();
 const RVTASKS=buildReviewTasks().concat(RVBONUS);
-function rvLabel(t){ return t&&t.bonus ? '补充 '+t.bonusNo+' · '+t.title : (t?'第 '+wpSeq(t.no)+' 项 · '+t.title:''); }
+function rvLabel(t){ return t&&t.bonus ? '补充 '+t.bonusNo+' · '+t.title : (t?'第 '+wpSeq(t.origNo||t.no)+' 项 · '+t.title:''); }
 
 /* ==================== v36 · 自定义学习顺序 ====================
    排序只改「列表显示顺序 + 建议当前项」，底层 WPTASKS / RVTASKS 的 key、周次、日期都不动。
@@ -3152,6 +3161,62 @@ document.addEventListener('drop',e=>{
   if(kind==='wp') wpOrderSet(seq); else rvOrderSet(seq);
   DRAG_KEY=null; DRAG_KIND=null;
 });
+/* v37 · 手机触摸拖动：长按约 400ms 进入拖动，手指移动时高亮目标项，松手落到目标位置。
+   普通点按（<400ms）仍是打开详情/打钩，滑动列表超过阈值则取消拖动、正常滚动。 */
+let TP_TIMER=null, TP_ITEM=null, TP_KIND=null, TP_KEY=null, TP_X=0, TP_Y=0, TP_ACTIVE=false, TP_TARGET=null;
+function tpClearMarks(){ if(TP_ITEM) TP_ITEM.classList.remove('tp-dragging'); if(TP_TARGET) TP_TARGET.classList.remove('tp-over'); }
+function tpFinish(cancel){
+  clearTimeout(TP_TIMER); tpClearMarks();
+  if(TP_ACTIVE){
+    TOUCH_DRAG_SUPPRESS=Date.now()+600;   /* 吞掉随后合成的一次 click */
+    if(!cancel&&TP_TARGET&&TP_KEY){
+      const no=parseInt(TP_TARGET.dataset.no,10), arr=TP_KIND==='wp'?WPTASKS:RVTASKS;
+      const tgt=arr.find(x=>x.no===no);
+      if(tgt&&tgt.key!==TP_KEY){
+        const seq=(TP_KIND==='wp'?(wpOrderGet()||WP_KEYS.slice()):(rvOrderGet()||RV_KEYS.slice())).slice();
+        const i=seq.indexOf(TP_KEY), j=seq.indexOf(tgt.key);
+        if(i>=0&&j>=0){ seq.splice(i,1); seq.splice(j,0,TP_KEY);
+          if(TP_KIND==='wp') wpOrderSet(seq); else rvOrderSet(seq);
+          toast('顺序已调整'); }
+      }
+    }
+  }
+  TP_ITEM=null; TP_TARGET=null; TP_KEY=null; TP_ACTIVE=false; TP_TIMER=null;
+}
+document.addEventListener('touchstart',e=>{
+  if(e.touches.length!==1) return;
+  const p=e.target;
+  if(p.closest&&p.closest('button,a,input,select,textarea,.sheet,.modal')) return;  /* 按钮/弹窗不触发拖动 */
+  const it=p.closest&&p.closest('[data-drag]'); if(!it) return;
+  const t=e.touches[0], no=parseInt(it.dataset.no,10), kind=it.dataset.drag;
+  const arr=kind==='wp'?WPTASKS:RVTASKS, rec=arr.find(x=>x.no===no);
+  TP_ITEM=it; TP_KIND=kind; TP_KEY=rec?rec.key:null;
+  TP_X=t.clientX; TP_Y=t.clientY; TP_ACTIVE=false; TP_TARGET=null;
+  clearTimeout(TP_TIMER);
+  TP_TIMER=setTimeout(()=>{
+    if(!TP_ITEM) return;
+    TP_ACTIVE=true; TP_ITEM.classList.add('tp-dragging');
+    if(navigator.vibrate) try{navigator.vibrate(15);}catch(_){}
+    toast('手指移到目标项，松手放下');
+  },400);
+},{passive:true});
+document.addEventListener('touchmove',e=>{
+  if(!TP_ITEM||e.touches.length!==1) return;
+  const t=e.touches[0], dx=t.clientX-TP_X, dy=t.clientY-TP_Y;
+  if(!TP_ACTIVE){
+    if(Math.abs(dx)>10||Math.abs(dy)>10){ clearTimeout(TP_TIMER); TP_ITEM=null; }  /* 判定为滚动 */
+    return;
+  }
+  e.preventDefault();  /* 拖动中禁止页面滚动 */
+  const under=document.elementFromPoint(t.clientX,t.clientY);
+  const tgt=under&&under.closest?under.closest('[data-drag="'+TP_KIND+'"]'):null;
+  if(TP_TARGET&&TP_TARGET!==tgt) TP_TARGET.classList.remove('tp-over');
+  TP_TARGET=(tgt&&tgt!==TP_ITEM)?tgt:null;
+  if(TP_TARGET) TP_TARGET.classList.add('tp-over');
+},{passive:false});
+document.addEventListener('touchend',()=>tpFinish(false),{passive:true});
+document.addEventListener('touchcancel',()=>tpFinish(true),{passive:true});
+document.addEventListener('contextmenu',e=>{ if(TP_ACTIVE&&e.target.closest&&e.target.closest('[data-drag]')) e.preventDefault(); });
 
 /* 回炉专题里 GUIDE 没覆盖的几项，补上「是什么 + 典型例题」，保证每一项都能看懂题意 */
 const RV_EXTRA={
@@ -3409,7 +3474,7 @@ function renderReview(){
     else if(sort==='dueDesc') list=list.slice().sort((a,b)=>b.due.localeCompare(a.due));
     else list=list.slice().sort((a,b)=>a.no-b.no);
   }
-  const ordBar=`<div class="btn-row order-row"><button class="btn small ghost" data-action="rv-order-reset">↺ 恢复默认顺序</button><span class="hint">手机上点每项右侧 <b>↓ ↑</b> 调顺序，电脑上可拖动；<b>打钩记录不会丢</b>。一排序就固定按这个顺序显示。</span></div>`;
+  const ordBar=`<div class="btn-row order-row"><button class="btn small ghost" data-action="rv-order-reset">↺ 恢复默认顺序</button><span class="hint">手机上<b>长按一项再拖动</b>或点右侧 <b>↓ ↑</b> 调顺序，电脑上可拖动；<b>打钩记录不会丢</b>。编号是<b>执行表原始序号</b>，不随拖动改变。</span></div>`;
   if(!list.length){ root.innerHTML=ordBar+'<div class="card"><p class="hint">这个筛选下没有回炉专题，换个轮次或状态看看。</p></div>'; return; }
   root.innerHTML=ordBar+list.map(t=>{
     const d=rvDone(t,ws), sk=rvSkipped(t,ws), skObj=sk?ws.skip[t.key]:null;
@@ -3418,7 +3483,7 @@ function renderReview(){
     const msN=rvMistakesOf(t).length;
     return `<div class="task-item rv-item ${d?'is-done':''} ${sk?'is-skipped':''}" data-action="rv-preview" data-no="${t.no}" draggable="true" data-drag="rv">
       <button class="tick" data-action="rv-toggle" data-no="${t.no}">${d?'✓':(sk?'⏭':'○')}</button>
-      <div class="body"><b>${t.bonus?'补'+t.bonusNo:wpSeq(t.no)}</b><span class="wk-pill ${t.round==='一轮'?'':'alt'}">${t.round==='三轮'?'三轮·重点':(t.bonus?'补充':t.round)}</span>
+      <div class="body"><b>${t.bonus?'补'+t.bonusNo:wpSeq(t.origNo||t.no)}</b><span class="wk-pill ${t.round==='一轮'?'':'alt'}">${t.round==='三轮'?'三轮·重点':(t.bonus?'补充':t.round)}</span>
         <p>${esc(t.title)}</p>
         <p class="ti-calc">第 ${t.w} 周 · 建议 ${esc(cnDate(t.due))} 前完成 · ${esc(t.stage)}</p>
         ${t.bonus?'<p class="ti-bonus">补充项 · 独立打钩，不占 01→94，也不同步本周</p>':''}
@@ -3521,7 +3586,7 @@ function rvDoneList(){
   openSheet('回炉 · 已打钩 '+list.length+' 项', `<div class="card">
     <p class="hint">点「撤销」只改回炉打钩，不动其它记录。</p>
     <div class="done-list">${list.slice().reverse().map(t=>`<div class="done-item">
-      <div class="done-main"><b>${wpSeq(t.no)}</b><span class="wk-pill">${t.round==='三轮'?'三轮·重点':t.round}</span> ${esc(t.title)}
+      <div class="done-main"><b>${wpSeq(t.origNo||t.no)}</b><span class="wk-pill">${t.round==='三轮'?'三轮·重点':t.round}</span> ${esc(t.title)}
         <small>第 ${t.w} 周 · ${esc(String(rvDoneRaw(t,ws)||'').slice(0,16))} 打钩</small></div>
       <div class="done-btns"><button class="btn tiny ghost" data-action="rv-undo" data-no="${t.no}">撤销</button></div>
     </div>`).join('')}</div>
@@ -3534,7 +3599,7 @@ function rvSkipList(){
   openSheet('回炉 · 待补 '+list.length+' 项', `<div class="card">
     <p class="hint">这些是跳过的回炉专题，按执行表顺序列出。恢复待做后仍在回炉卡里，随时能打钩。</p>
     <div class="done-list">${list.map(t=>{ const s=ws.skip[t.key]||{}; return `<div class="done-item">
-      <div class="done-main"><b>${wpSeq(t.no)}</b><span class="wk-pill alt">跳过</span> ${esc(t.title)}
+      <div class="done-main"><b>${wpSeq(t.origNo||t.no)}</b><span class="wk-pill alt">跳过</span> ${esc(t.title)}
         <small>第 ${t.w} 周 · ${esc(String(s.at||'').slice(0,16))} 标记 · 原因：${esc(s.reason||'未填')}</small></div>
       <div class="done-btns"><button class="btn tiny ghost" data-action="rv-unskip" data-no="${t.no}">恢复待做</button></div>
     </div>`; }).join('')}</div>
@@ -3737,7 +3802,7 @@ function renderWeek(){
   const doneN=WPTASKS.filter(t=>wpTaskDone(t,ws)).length;
   const skipN=WPTASKS.filter(t=>wpTaskSkipped(t,ws)).length;
   let html=`<div class="wk-cur">
-    <div class="wkc-main"><span class="wkc-tag">建议当前 · 第 ${ct?wpSeq(ct.no)+' / '+WPTASKS.length:'✓'} 项${skipN?' · '+skipN+' 项已延后':''}</span>
+    <div class="wkc-main"><span class="wkc-tag">建议当前 · 第 ${ct?wpSeq(ct.origNo||ct.no)+' / '+WPTASKS.length:'✓'} 项${skipN?' · '+skipN+' 项已延后':''}</span>
       <b>${ct?esc(ct.title):'执行表主任务已全部处理，可进入初中衔接'}</b>
       <small>${ct?`第 ${ct.w} 周 · ${esc(ct.stage)} · ${ct.kind==='gate'?'阶段达标测试':'培优A视频'} · 不强制顺序，任一项都能点`:''}</small></div>
     <div class="wkc-acts">
@@ -3746,7 +3811,7 @@ function renderWeek(){
       ${ct?`<button class="btn tiny ghost" data-action="week-unlock">处理建议项</button>`:''}
     </div>
   </div>`;
-  if(WK_VIEW && w!==wpCurWeek()) html+=`<div class="wk-viewnote">正在查看第 ${w} 周（不影响任务进度）<button class="btn tiny ghost" data-action="week-cur">回到当前任务 ${ct?wpSeq(ct.no):''} ›</button></div>`;
+  if(WK_VIEW && w!==wpCurWeek()) html+=`<div class="wk-viewnote">正在查看第 ${w} 周（不影响任务进度）<button class="btn tiny ghost" data-action="week-cur">回到当前任务 ${ct?wpSeq(ct.origNo||ct.no):''} ›</button></div>`;
 
   html+=`<div class="wk-hero">
     <div class="wk-hero-l"><span class="wk-label">当前 · 第 ${w} / 94 周</span>
@@ -3765,7 +3830,7 @@ function renderWeek(){
 
   const wd=doneN;
   html+=`<div class="wk-bar"><div class="wk-bar-in" style="width:${Math.round(wd/WPTASKS.length*100)}%"></div></div>
-    <div class="wk-bar-note">主任务 ${wd}/${WPTASKS.length} 项完成${skipN?' · '+skipN+' 项延后待补':''} · 建议第 ${ct?wpSeq(ct.no):'—'} 项 · 不强制顺序，任意项随时可做</div>`;
+    <div class="wk-bar-note">主任务 ${wd}/${WPTASKS.length} 项完成${skipN?' · '+skipN+' 项延后待补':''} · 建议第 ${ct?wpSeq(ct.origNo||ct.no):'—'} 项 · 不强制顺序，任意项随时可做</div>`;
 
   // 当天三类任务互不锁：视频按全局序号，计算/错题随时可做
   const ss=weekSteps(w);
@@ -3787,7 +3852,7 @@ function renderWeek(){
     <button class="btn ghost" data-action="week-next" ${w>=94?'disabled':''}>看下一周 ›</button>
     <button class="btn ghost" data-action="week-jump">跳到指定周</button>
   </div>`;
-  html+=`<div class="wk-foot">执行表序号只是建议顺序，<b>不强制</b>：第 ${ct?wpSeq(ct.no):'—'} 项是还没处理的建议项，你也可以先做后面任何一讲；暂时不想学的点那一项「先跳过」写原因，标 ⏭ 留待补。当天先看视频、先做计算、还是先清错题，随你。计划的日期只是基准；打钩的实际时间单独记录，用来算偏离和预计完成日。</div>`;
+  html+=`<div class="wk-foot">执行表序号只是建议顺序，<b>不强制</b>：第 ${ct?wpSeq(ct.origNo||ct.no):'—'} 项是还没处理的建议项，你也可以先做后面任何一讲；暂时不想学的点那一项「先跳过」写原因，标 ⏭ 留待补。当天先看视频、先做计算、还是先清错题，随你。计划的日期只是基准；打钩的实际时间单独记录，用来算偏离和预计完成日。</div>`;
 
   root.innerHTML=html;
 }
@@ -3807,7 +3872,7 @@ function weekStepBody(w,st,unlocked,done){
         const isCur=!!no&&(no-1)===cursor;
         return `<div class="wk-vitem ${d?'ok':''} ${sk?'skipped':''} ${isCur?'iscur':''}">
           <button class="wk-check" data-action="week-video" data-id="${no||i}">${d?'✓':(sk?'⏭':'○')}</button>
-          <span>${no?`<em class="wk-no">${wpSeq(no)}</em>`:''}${esc(v.t)}</span>
+          <span>${no?`<em class="wk-no">${wpDispSeq(no)}</em>`:''}${esc(v.t)}</span>
           ${d?`<small>${esc(cnDate(d))} 完成</small>`:(sk?`<small>已延后 · ${esc(skObj&&skObj.reason||'')}</small>`:(isCur?'<small class="hot">← 建议这项</small>':''))}</div>`;
       }).join('')}</div>
       ${wk.backup?`<p class="hint">卡住时才看的校内同步备选：${esc(wk.backup)}</p>`:''}
@@ -4113,7 +4178,7 @@ function weekJump(){
     <label class="lbl">第几周（1–${WPW.length||94}）</label><input type="number" id="wjNum" min="1" max="${WPW.length||94}" value="${wkViewWeek()}">
     <div class="btn-row"><button class="btn" data-action="week-jump-go">查看这一周</button>
       <button class="btn ghost" data-action="week-cur">回到当前任务</button></div>
-    <p class="hint">当前任务：第 ${ct?wpSeq(ct.no):'—'} 项 · 第 ${cw} 周 · 计划 ${esc((wkAt(cw)||{}).start||'')} 起</p></div>`);
+    <p class="hint">当前任务：第 ${ct?wpSeq(ct.origNo||ct.no):'—'} 项 · 第 ${cw} 周 · 计划 ${esc((wkAt(cw)||{}).start||'')} 起</p></div>`);
 }
 function weekJumpGo(){
   const v=parseInt($('#wjNum')&&$('#wjNum').value,10);
