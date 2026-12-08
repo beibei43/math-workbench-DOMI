@@ -6,7 +6,7 @@
 const $  = s => document.querySelector(s);
 const $$ = s => Array.prototype.slice.call(document.querySelectorAll(s));
 const D  = window.APP_DATA;
-const APP_VER = 'v38';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
+const APP_VER = 'v39';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
 const GUIDE = window.TOPIC_GUIDE || {};
 const CALC = window.CALC_GUIDE || {};
 const TASKS = D.tasks;
@@ -1098,6 +1098,7 @@ function wpOpenTask(no){
       ${d?`<button class="btn ghost danger" data-action="wp-undo" data-no="${no}">撤销这一项的打钩</button>`
         :sk?`<button class="btn" data-action="wp-unskip" data-no="${no}">↩ 恢复为待做</button><button class="btn ghost" data-action="wp-skip-open" data-no="${no}">改延后原因</button>`
         :`<button class="btn" data-action="wp-done-yes" data-no="${no}">✓ 打钩完成</button><button class="btn ghost" data-action="wp-skip-open" data-no="${no}">⏭ 先跳过</button>`}
+      <button class="btn ghost" data-action="wp-add-rvq" data-no="${no}">↻ 加入回炉队列</button>
       <button class="btn ghost" data-action="wp-view-week" data-v="${t.w}">看这一周执行表</button>
       <button class="btn ghost" data-action="done-list">← 已完成清单</button>
       <button class="btn ghost" data-action="skip-list">待补清单</button></div>
@@ -2767,6 +2768,16 @@ document.addEventListener('click',e=>{
     case 'skip-list': openSkipList(); break;
     /* v26 回炉卡：独立打钩，与本周回炉同步 */
     case 'task-card-tab': switchTaskCard(el.dataset.v); break;
+    case 'rvq-done': rvqDone(el.dataset.mode); break;
+    case 'rvq-grad-open': rvqGradOpen(); break;
+    case 'rvq-grad-yes': rvqGradYes(el.dataset.k); break;
+    case 'rvq-ungrad': rvqUngrad(el.dataset.k); break;
+    case 'rvq-pin': rvqPin(el.dataset.k); break;
+    case 'rvq-preview': rvqPreview(el.dataset.k); break;
+    case 'rvq-questions': rvqQuestions(el.dataset.k); break;
+    case 'rvq-togglegrad': RVQ_SHOW_GRAD=!RVQ_SHOW_GRAD; renderReview(); break;
+    case 'rvq-per': rvqPer((rvqState().per%3)+1); break;
+    case 'wp-add-rvq': rvqAddFromTask(parseInt(el.dataset.no,10)); break;
     case 'rv-toggle': rvToggle(parseInt(el.dataset.no,10)); break;
     case 'rv-questions': rvQuestions(parseInt(el.dataset.no,10)); break;
     case 'rv-done-yes': rvDoneYes(parseInt(el.dataset.no,10)); break;
@@ -3054,6 +3065,105 @@ const RVBONUS=(function(){
 })();
 const RVTASKS=buildReviewTasks().concat(RVBONUS);
 function rvLabel(t){ return t&&t.bonus ? '补充 '+t.bonusNo+' · '+t.title : (t?'第 '+wpSeq(t.origNo||t.no)+' 项 · '+t.title:''); }
+
+/* ==================== v39 · 回炉队列（家长按纸质错题合集线下执行） ====================
+   回炉卡不再是 94 项排死的日历，而是一个轮转队列：同名专题合并（约 40 项）。
+   排序＝最久没做排最前；本周推 1 个；做完排到队尾；错题多选「下周继续」置顶；
+   整个专题的错题全连对 2 次后点「毕业」，移出队列；新学任务点「加入回炉」置顶。
+   每个专题只存 4 个字段：title / lastWeek（上次做的周）/ graduated / pin（置顶）。
+   哪道题连对几次、哪道还错——家长在纸质合集上记，系统完全不碰。 */
+const RVQ_PER_WEEK=1;
+let RVQ_SHOW_GRAD=false;
+function rvqKeyOf(title){ return rvTopicOf(title)||String(title||'').trim(); }
+function rvqNameOfTask(t){
+  const m=String(t&&t.title||'').match(/《([^》]+)》/);
+  return m?m[1].trim():String(t&&t.title||'').trim();
+}
+function rvqState(){
+  const ws=weekState();
+  if(!ws.rvq||typeof ws.rvq!=='object') ws.rvq={items:{},per:RVQ_PER_WEEK};
+  if(!ws.rvq.items||typeof ws.rvq.items!=='object') ws.rvq.items={};
+  if(!(ws.rvq.per>=1&&ws.rvq.per<=3)) ws.rvq.per=RVQ_PER_WEEK;
+  return ws.rvq;
+}
+function rvqInit(){
+  const q=rvqState(), items=q.items;
+  if(Object.keys(items).length) return q;   /* 已建过，不重复初始化 */
+  const done=weekState().done;
+  RVTASKS.forEach(t=>{
+    const k=rvqKeyOf(t.title);
+    if(!k||items[k]) return;
+    items[k]={ title:rvTopicOf(t.title)||String(t.title).trim(),
+               lastWeek:null, graduated:false, pin:false, pinSeq:0,
+               born:t.w||1, from:t.bonus?'bonus':'plan' };
+    /* 温和迁移：老版本在这一周打过回炉钩的，视作那周做过（同名多轮取最早） */
+    if(done[t.key]){ const lw=Number(t.w)||null; if(lw&&(items[k].lastWeek==null||lw<items[k].lastWeek)) items[k].lastWeek=lw; }
+  });
+  return q;
+}
+function rvqRank(it){
+  if(it.graduated) return 1e9;
+  if(it.pin) return -1e6+(Math.min(it.pinSeq||0,999999)/1e6);
+  return (it.lastWeek==null?-1:it.lastWeek);
+}
+function rvqSorted(){
+  const q=rvqInit();
+  return Object.keys(q.items).map(k=>Object.assign({key:k},q.items[k])).sort((a,b)=>{
+    const ra=rvqRank(a), rb=rvqRank(b);
+    if(ra!==rb) return ra-rb;
+    return (a.born||0)-(b.born||0)||a.key.localeCompare(b.key,'zh');
+  });
+}
+function rvqCurrent(){ return rvqSorted().filter(x=>!x.graduated).slice(0,rvqState().per||1); }
+function rvqDone(mode){
+  const q=rvqInit(), w=wkViewWeek(), cur=rvqCurrent();
+  if(!cur.length){ toast('队列里没有待做专题'); return; }
+  cur.forEach(x=>{
+    const it=q.items[x.key];
+    it.lastWeek=w;
+    if(mode==='next'){ q.pinSeq=(q.pinSeq||0)+1; it.pin=true; it.pinSeq=q.pinSeq; }
+    else { it.pin=false; it.pinSeq=0; }
+  });
+  const ws=weekState(); ws.done['W'+pad2(w)+'/review']=activeDate();
+  save(); renderAll();
+  toast(mode==='next'?'✓ 记下了：这几个专题下周仍排最前':'✓ 本周回炉做完了，这几个专题排到队尾');
+}
+function rvqGraduate(key){
+  const q=rvqInit(), it=q.items[key]; if(!it) return;
+  it.graduated=true; it.pin=false; it.pinSeq=0;
+  save(); renderAll(); toast('🎓 '+it.title+' 已毕业，移出回炉队列');
+}
+function rvqUngrad(key){
+  const q=rvqInit(), it=q.items[key]; if(!it) return;
+  it.graduated=false; it.lastWeek=null; it.pin=false;
+  save(); renderAll(); toast(it.title+' 已放回回炉队列');
+}
+function rvqPin(key){
+  const q=rvqInit(), it=q.items[key]; if(!it) return;
+  if(it.graduated){ toast('已毕业的专题请先放回队列'); return; }
+  if(it.pin){ it.pin=false; it.pinSeq=0; toast('已取消置顶'); }
+  else { q.pinSeq=(q.pinSeq||0)+1; it.pin=true; it.pinSeq=q.pinSeq; toast('已置顶，下周先做'); }
+  save(); renderAll();
+}
+function rvqAddFromTask(no){
+  const t=WPTASKS.find(x=>x.no===no); if(!t) return;
+  const name=rvqNameOfTask(t), key=rvqKeyOf(name)||name;
+  if(!key){ toast('这个任务没有可用的专题名'); return; }
+  const q=rvqInit(), it=q.items[key];
+  if(it){
+    it.graduated=false; q.pinSeq=(q.pinSeq||0)+1; it.pin=true; it.pinSeq=q.pinSeq;
+    toast('「'+name+'」已在队列，已置顶下周先做');
+  } else {
+    q.pinSeq=(q.pinSeq||0)+1;
+    q.items[key]={ title:name, lastWeek:null, graduated:false, pin:true, pinSeq:q.pinSeq, born:wkViewWeek(), from:'task' };
+    toast('✓ 已加入回炉队列：'+name+'（置顶，下周先做）');
+  }
+  save(); closeSheet(); renderAll();
+}
+function rvqPer(n){ const q=rvqInit(); q.per=Math.max(1,Math.min(3,n||1)); save(); renderAll(); toast('每周回炉 '+q.per+' 个专题'); }
+function rvqQuestionsHTML(it){
+  return rvQuestionsHTML({ title:it.title, key:it.key, bonus:false });
+}
 
 /* ==================== v36 · 自定义学习顺序 ====================
    排序只改「列表显示顺序 + 建议当前项」，底层 WPTASKS / RVTASKS 的 key、周次、日期都不动。
@@ -3404,10 +3514,10 @@ function rvGuideOf(t){
 }
 /* v28 · 每周回炉只做 3 题的做法：抽样本周过关，不把整摞错题刷完 */
 function rvHowToHTML(){
-  return `<div class="rv-howto"><b>本周只做 3 题</b>：易 / 中 / 难各挑 1 道。
-    <p>· 3 道全对 → 本周过关，同类剩下的不用刷；错 1 道 → 下周只做同类 3 道；错 2 道以上 → 升级重点，下周做 5 道＋看例题。</p>
-    <p>· <b>打钩标准：这 3 道连对 2 次</b>。只是 24×3 算错这种计算失误，放进每日 15 题保温，不算专题回炉。</p>
-    <p>· 回炉固定在周末 <b>15–20 分钟</b>，到点就停、剩下的顺延，不挤占周一三五的新课和计算。</p></div>`;
+  return `<div class="rv-howto"><b>按纸质错题合集做</b>：拿出这个专题打印出来的那份错题，只做里面<b>还没划掉</b>的题。
+    <p>· <b>每道题连对 2 次就划掉</b>，以后不再做这道；做错的你讲解一次、他自己再做一次，连对次数清零重来。</p>
+    <p>· 直到这个专题的题<b>全被划掉</b>，才回来点「整个专题毕业」，它就移出回炉队列。</p>
+    <p>· 周末固定 <b>15–20 分钟</b>，到点就停、剩下的下周继续，不挤占周一三五的新课。</p></div>`;
 }
 /* 这个专题下家长已经上传、还在册的错题（线下要重做的就是这些） */
 function rvMistakesOf(t){
@@ -3457,45 +3567,61 @@ function switchTaskCard(v){
 /* 回炉卡：按序号 / 建议完成日排序，按轮次 / 状态筛选 */
 function renderReview(){
   const root=$('#reviewList'); if(!root) return;
-  const ws=weekState();
-  const rf=$('#rvRoundFilter'), sf=$('#rvStateFilter'), so=$('#rvSort');
-  if(rf&&rf.options.length===1) [...new Set(RVTASKS.map(t=>t.round))].forEach(r=>rf.add(new Option(r,r)));
-  const fr=rf?rf.value:'', fs=sf?sf.value:'', sort=so?so.value:'seq';
-  const custom=rvOrderGet()?true:false;
-  const view=rvView();
-  const doneN=RVTASKS.filter(t=>rvDone(t,ws)).length;
-  const skipN=RVTASKS.filter(t=>rvSkipped(t,ws)).length;
+  const q=rvqInit(), all=rvqSorted(), cur=rvqCurrent();
+  const gradN=all.filter(x=>x.graduated).length;
   const sm=$('#rvSummary');
-  if(sm) sm.innerHTML=`<span>回炉专题 <b>94</b> + 补充 <b>${RVBONUS.length}</b></span><span>已打钩 <b>${doneN}</b></span><span>已跳过 <b>${skipN}</b></span><span>完成率 <b>${RVTASKS.length?Math.round(doneN/RVTASKS.length*100):0}%</b></span>${custom?'<span class="ord-tag">按你排的顺序</span>':''}`;
-  let list=view.filter(t=>(!fr||t.round===fr)&&(!fs||
-      (fs==='done'?rvDone(t,ws):fs==='skip'?rvSkipped(t,ws):!rvDone(t,ws)&&!rvSkipped(t,ws))));
-  if(!custom){
-    if(sort==='dueAsc') list=list.slice().sort((a,b)=>a.due.localeCompare(b.due));
-    else if(sort==='dueDesc') list=list.slice().sort((a,b)=>b.due.localeCompare(a.due));
-    else list=list.slice().sort((a,b)=>a.no-b.no);
-  }
-  const ordBar=`<div class="btn-row order-row"><button class="btn small ghost" data-action="rv-order-reset">↺ 恢复默认顺序</button><span class="hint">手机上<b>长按一项再拖动</b>或点右侧 <b>↓ ↑</b> 调顺序，电脑上可拖动；<b>打钩记录不会丢</b>。编号是<b>执行表原始序号</b>，不随拖动改变。</span></div>`;
-  if(!list.length){ root.innerHTML=ordBar+'<div class="card"><p class="hint">这个筛选下没有回炉专题，换个轮次或状态看看。</p></div>'; return; }
-  root.innerHTML=ordBar+list.map(t=>{
-    const d=rvDone(t,ws), sk=rvSkipped(t,ws), skObj=sk?ws.skip[t.key]:null;
-    const overdue=!d&&!sk&&t.due<TODAY();
-    const guide=rvGuideOf(t)||{}, ex=(guide.examples||[])[0];
-    const msN=rvMistakesOf(t).length;
-    return `<div class="task-item rv-item ${d?'is-done':''} ${sk?'is-skipped':''}" data-action="rv-preview" data-no="${t.no}" draggable="true" data-drag="rv">
-      <button class="tick" data-action="rv-toggle" data-no="${t.no}">${d?'✓':(sk?'⏭':'○')}</button>
-      <div class="body"><b>${t.bonus?'补'+t.bonusNo:wpSeq(t.origNo||t.no)}</b><span class="wk-pill ${t.round==='一轮'?'':'alt'}">${t.round==='三轮'?'三轮·重点':(t.bonus?'补充':t.round)}</span>
-        <p>${esc(t.title)}</p>
-        <p class="ti-calc">第 ${t.w} 周 · 建议 ${esc(cnDate(t.due))} 前完成 · ${esc(t.stage)}</p>
-        ${t.bonus?'<p class="ti-bonus">补充项 · 独立打钩，不占 01→94，也不同步本周</p>':''}
+  if(sm) sm.innerHTML=`<span>在队专题 <b>${all.length-gradN}</b> 个</span><span>本周推荐 <b>${cur.length}</b> 个</span><span>已毕业 <b>${gradN}</b> 个</span><span>每周做 <b>${q.per}</b> 个 <button class="linkbtn" data-action="rvq-per">改</button></span>`;
+  const nowCard=`<div class="card rvq-nowcard">
+    <p class="hint">本周回炉 · 拿出对应纸质错题合集做</p>
+    ${cur.length?cur.map(x=>`<h3>${esc(x.title)}</h3><p class="hint">上次：${x.lastWeek==null?'还没做过':'第 '+x.lastWeek+' 周'}${x.pin?' · 置顶（下周继续）':''}</p>`).join(''):'<h3>队列空了 / 都毕业了</h3>'}
+    <p class="hint">每道连对 2 次划掉，错的讲解重做；整个专题全划掉才毕业。题和对错记在纸上。</p>
+    <div class="btn-row">
+      <button class="btn" data-action="rvq-done" data-mode="tail">✓ 本周做过了 · 排到队尾</button>
+      <button class="btn ghost" data-action="rvq-done" data-mode="next">↻ 做过了 · 下周继续</button>
+      <button class="btn ghost danger" data-action="rvq-grad-open">🎓 整个专题毕业</button>
+    </div></div>`;
+  const list=all.filter(x=>RVQ_SHOW_GRAD||!x.graduated);
+  const bar=`<div class="rvq-bar"><button class="btn small ghost" data-action="rvq-togglegrad">${RVQ_SHOW_GRAD?'隐藏':'显示'}已毕业（${gradN}）</button><span class="hint">按<b>最久没做</b>排，置顶的先做；做完排到队尾。点○可置顶。</span></div>`;
+  root.innerHTML=nowCard+bar+(list.length?list.map(x=>{
+    const guide=rvGuideOf(x)||{}, ex=(guide.examples||[])[0];
+    const msN=rvMistakesOf(x).length;
+    return `<div class="task-item rv-item ${x.graduated?'is-done':''} ${x.pin?'is-pinned':''}" data-action="rvq-preview" data-k="${esc(x.key)}">
+      <button class="tick" data-action="rvq-pin" data-k="${esc(x.key)}">${x.graduated?'✓':(x.pin?'▲':'○')}</button>
+      <div class="body">
+        <p>${esc(x.title)}</p>
+        <p class="ti-calc">${x.lastWeek==null?'还没做过':'上次第 '+x.lastWeek+' 周'} · ${x.pin?'置顶 · ':''}${x.graduated?'已毕业':(x.from==='task'?'新学加入':'执行表专题')}</p>
         ${ex?`<p class="ti-ex">例：${esc(clip(ex.q,52))}</p>`:''}
-        <button class="linkbtn rv-qbtn" data-action="rv-questions" data-no="${t.no}">看题目 / 题意${msN?' · '+msN+' 道在册错题':''} ›</button>
-        ${sk?`<p class="ti-skip">⏭ 已跳过${skObj&&skObj.reason?' · '+esc(skObj.reason):''}</p>`:''}
-        ${overdue?`<p class="ti-late">⚠ 已过建议日，尽快补做</p>`:''}</div>
-      <div class="meta">${d?esc(String(rvDoneRaw(t,ws)||'').slice(5)):(sk?'跳过':'')}</div>
-      <div class="order-btns"><button class="ob" data-action="rv-order-up" data-no="${t.no}" title="上移">↑</button><button class="ob" data-action="rv-order-down" data-no="${t.no}" title="下移">↓</button></div>
-    </div>`;
-  }).join('');
+        <button class="linkbtn rv-qbtn" data-action="rvq-questions" data-k="${esc(x.key)}">看题目 / 题意${msN?' · '+msN+' 道在册错题':''} ›</button>
+        ${x.graduated?`<button class="linkbtn" data-action="rvq-ungrad" data-k="${esc(x.key)}">↩ 放回队列</button>`:''}
+      </div></div>`;
+  }).join(''):'<div class="card"><p class="hint">没有符合条件的专题。</p></div>');
 }
+function rvqPreview(key){
+  const it=rvqState().items[key]; if(!it) return;
+  openSheet(it.title+' · 回炉专题', `<div class="card">
+    <p class="hint">${it.lastWeek==null?'还没做过':'上次第 '+it.lastWeek+' 周'} · ${it.graduated?'已毕业':(it.from==='task'?'新学加入':'执行表专题')}</p>
+    ${rvqQuestionsHTML(it)}
+    <div class="btn-row">
+      ${it.graduated?`<button class="btn" data-action="rvq-ungrad" data-k="${esc(key)}">↩ 放回队列</button>`
+        :`<button class="btn ghost" data-action="rvq-pin" data-k="${esc(key)}">${it.pin?'取消置顶':'▲ 置顶下周先做'}</button><button class="btn ghost danger" data-action="rvq-grad-yes" data-k="${esc(key)}">🎓 毕业</button>`}
+      <button class="btn ghost" data-action="close-sheet">关闭</button></div>
+  </div>`);
+}
+function rvqQuestions(key){
+  const it=rvqState().items[key]; if(!it) return;
+  openSheet(it.title+' · 看题目', `<div class="card">${rvqQuestionsHTML(it)}
+    <div class="btn-row"><button class="btn" data-action="rvq-preview" data-k="${esc(key)}">返回详情</button></div></div>`);
+}
+function rvqGradOpen(){
+  const cur=rvqCurrent();
+  if(!cur.length){ toast('队列里没有待做专题'); return; }
+  openSheet('哪个专题毕业了？', `<div class="card">
+    <p class="hint">只有这个专题的<b>所有错题都连对 2 次、全部划掉</b>，才勾毕业。毕业会移出回炉队列，不再排期；以后想练可在队列里「放回」。</p>
+    ${cur.map(x=>`<div class="btn-row"><button class="btn" data-action="rvq-grad-yes" data-k="${esc(x.key)}">🎓 ${esc(x.title)} · 毕业</button></div>`).join('')}
+    <div class="btn-row"><button class="btn ghost" data-action="close-sheet">取消</button></div>
+  </div>`);
+}
+function rvqGradYes(key){ rvqGraduate(key); closeSheet(); }
 /* 回炉卡交互：打钩先确认；已完成/已跳过＝只预览；撤销单独确认 */
 function rvToggle(no){
   const t=RVTASKS.find(x=>x.no===no); if(!t) return;
@@ -3895,18 +4021,17 @@ function weekStepBody(w,st,unlocked,done){
       </div></div>`;
   }
   if(st.kind==='review'){
-    const names=reviewTopics(w), list=reviewMistakes(w), d=ws.done[`W${pad2(w)}/review`];
-    const how=(wk.reviewHow||'原题重做（不看书）→ 同类变式 2–3 题 → 全对才打钩；★ 不看视频。');
-    if(!names.length) return `<p class="hint">本周执行表没有安排回炉专题，这一项可跳过。</p>
-      <div class="btn-row"><button class="btn ghost" data-action="week-review-done">${d?'✓ 已完成':'标记无需回炉'}</button></div>`;
-    return `<p class="hint">本周回炉 <b>${names.map(esc).join('、')}</b>：把当时做这个专题时错过的题再做一遍，看会了没有。<b>直接做错题，不看视频。</b></p>
-      <div class="rv-box"><div class="rv-how">${esc(how)}</div>
-        ${list.length?`<div class="rv-list">${list.slice(0,12).map(m=>`<div class="rv-item">${mistakeRef(m)}<small>${esc(topicTagOf(m))}${m.fileBatch?' · 该文件':''}</small>
-          <button class="linkbtn" data-action="view-wrong" data-id="${esc(m.id)}">查看 ›</button></div>`).join('')}${list.length>12?`<div class="rv-more">…另有 ${list.length-12} 道，到错题本查看</div>`:''}</div>`
-          :`<div class="rv-none">这个专题目前没有在册错题。到周末上传时，把孩子这周做错的该专题题传进来；或直接在错题本里加一道。</div>`}
+    const q=rvqInit(), cur=rvqCurrent(), d=ws.done['W'+pad2(w)+'/review'];
+    if(!cur.length) return '<p class="hint">回炉队列里暂时没有待做专题（都毕业了）。到任务卡把新学的一项「加入回炉」就能继续。</p>';
+    return `<div class="rvq-nowcard">
+      <p class="hint">本周回炉 <b>${cur.map(x=>esc(x.title)).join('、')}</b>：拿出这份纸质错题合集，做里面还没划掉的题。<b>每道连对 2 次划掉</b>，错的讲解后重做；整个专题的题都划掉才毕业。题和对错记在纸上，工作台只排「这周做哪个」。</p>
+      <div class="btn-row">
+        <button class="btn ${d?'ghost':''}" data-action="rvq-done" data-mode="tail">✓ 本周做过了 · 排到队尾</button>
+        <button class="btn ghost" data-action="rvq-done" data-mode="next">↻ 做过了 · 错题多，下周继续</button>
+        <button class="btn ghost danger" data-action="rvq-grad-open">🎓 整个专题毕业了</button>
       </div>
-      <div class="btn-row"><button class="btn ${d?'ghost':''}" data-action="week-review-done">${d?'✓ '+cnDate(d)+' 已完成 · 点此取消':'✓ 本周回炉做完了，打钩'}</button>
-        <button class="btn ghost" data-action="go-wrong">去错题本</button></div>`;
+      ${d?`<p class="hint">已于 ${esc(d)} 记过本周回炉。</p>`:''}
+    </div>`;
   }
   if(st.kind==='upload'){
     const d=ws.done[`W${pad2(w)}/upload`];

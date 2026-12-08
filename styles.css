@@ -909,3 +909,12 @@ a.btn.as-link{display:inline-block;text-decoration:none;flex:0 0 auto}
 .cp-types{flex:1;min-width:0;overflow-wrap:anywhere}
 .cp-types small{color:var(--muted);font-weight:400}
 .cp-date{flex:0 0 46px;text-align:right;color:var(--muted);font-size:11.5px}
+
+/* v39 · 回炉队列 */
+.rvq-nowcard{background:var(--teal-bg);border:1px solid var(--teal)}
+.rvq-nowcard h3{margin:6px 0 2px;font-size:16px;color:var(--teal-deep)}
+.rvq-nowcard .hint{margin:4px 0 8px;line-height:1.7}
+.rvq-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;padding:8px 10px;background:var(--bg);border:1px solid var(--line);border-radius:9px}
+.rvq-bar .hint{flex:1;min-width:180px;margin:0;line-height:1.6}
+.task-item.rv-item.is-pinned{background:var(--amber-bg,#FFF8EA);border-left:3px solid #E0A020}
+.task-item.rv-item.is-pinned .tick{color:#B47708}

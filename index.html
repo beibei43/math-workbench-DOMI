@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v38">
+<link rel="stylesheet" href="styles.css?v39">
 </head>
 <body>
 
@@ -86,10 +86,10 @@
 
   <!-- ========== 任务序列（v26：任务卡 + 回炉卡 两种卡） ========== -->
   <section class="page" id="page-tasks">
-    <div class="page-head"><h2>两张卡 · 任务卡 & 回炉卡</h2><p><b>任务卡</b>＝执行表主任务（视频 + 阶段测）按序号 01→N 排列；<b>回炉卡</b>＝94 周回炉专题按序号排列，附建议完成日，可单独打钩。两张卡都<b>不强制按顺序</b>：任何一项随时能打钩，不想现在做的点「先跳过」写原因，标 ⏭ 延后，之后到「待补清单」找回。<b>点已完成/已延后的项＝预览详情（不改进度）；打钩先弹确认；撤销需单独确认。</b></p></div>
+    <div class="page-head"><h2>两张卡 · 任务卡 & 回炉卡</h2><p><b>任务卡</b>＝还没学过的任务（视频 + 阶段测）按序号 01→N 排列，周一三五看视频做题；学完一项可点「加入回炉」送进回炉队列。<b>回炉卡</b>＝已学专题的轮转队列（同名合并约 40 个），按<b>最久没做</b>排序，每周推 1 个：周末拿出这份纸质错题合集做，每道连对 2 次划掉，整个专题全划掉才毕业移出队列。<b>题和对错记在纸上，工作台只排期、不录题。</b></p></div>
     <div class="card-switch" id="taskCardSwitch">
       <button class="cs-b on" data-action="task-card-tab" data-v="task">☰ 任务卡 · 视频 / 阶段测 01→N</button>
-      <button class="cs-b" data-action="task-card-tab" data-v="review">↻ 回炉卡 · 94 专题 + 建议日</button>
+      <button class="cs-b" data-action="task-card-tab" data-v="review">↻ 回炉卡 · 轮转队列</button>
     </div>
 
     <div id="taskCardPane">
@@ -110,7 +110,7 @@
     </div>
 
     <div id="reviewCardPane" class="hidden">
-      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡：94 周执行表里的每周回炉专题按序号排好，另加 <b>5 项补充</b>（分数意义与比较、分数约分与加减、必胜策略、等量代换、错中求解——错题集里有但执行表没收），标出建议完成周与日期。每一项都<b>列了题目</b>：点「看题目／题意」能看到这个专题是什么意思、怎么认出来、典型例题（带解法答案），以及你已上传的该专题在册错题。<b>本周只做 3 题</b>（易／中／难各 1）：全对就过关，剩下的同类题不用刷；错 1 道下周只做同类 3 道；错 2 道以上升级重点。打钩标准是<b>这 3 道连对 2 次</b>，计算失误放每日 15 题保温。回炉固定周末 15–20 分钟，到点就停。回炉＝只做当时错过的题，不看视频；94 项主回炉打钩与「本周打卡 → 回炉专题」同步，5 项补充独立打钩。排序只改先看哪个、打钩记录不会丢。</p></div>
+      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡＝<b>已学专题的轮转队列</b>。同名专题合并成一项（约 40 个，含 5 项补充），按<b>最久没做</b>排，每周推荐 1 个：周末拿出这项的<b>纸质错题合集</b>做，<b>每道题连对 2 次就划掉</b>、错的讲解后重做并清零；整个专题全划掉才点「毕业」，移出队列。做完点「排到队尾」，错题多就点「下周继续」置顶。新学一项在任务卡点「加入回炉」会置顶先做。<b>哪道连对、哪道还错都记在纸上，工作台不录题、不判对错</b>；这里只给题目／题意和典型例题帮你判断这是什么专题。可改每周做几个。</p></div>
       <div class="overview-summary" id="rvSummary"></div>
       <div class="filter-row">
         <select id="rvRoundFilter"><option value="">全部轮次</option></select>
@@ -297,15 +297,15 @@
 <div class="toast hidden" id="toast"></div>
 <div id="printArea"></div>
 
-<script src="data.js?v38"></script>
-<script src="weekplan.js?v38"></script>
-<script src="path.js?v38"></script>
-<script src="topics.js?v38"></script>
-<script src="calcguide.js?v38"></script>
-<script src="classify.js?v38"></script>
-<script src="variants.js?v38"></script>
-<script src="calendar.js?v38"></script>
-<script src="sync.js?v38"></script>
-<script src="app.js?v38"></script>
+<script src="data.js?v39"></script>
+<script src="weekplan.js?v39"></script>
+<script src="path.js?v39"></script>
+<script src="topics.js?v39"></script>
+<script src="calcguide.js?v39"></script>
+<script src="classify.js?v39"></script>
+<script src="variants.js?v39"></script>
+<script src="calendar.js?v39"></script>
+<script src="sync.js?v39"></script>
+<script src="app.js?v39"></script>
 </body>
 </html>
