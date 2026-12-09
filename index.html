@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="styles.css?v39">
+<link rel="stylesheet" href="styles.css?v40">
 </head>
 <body>
 
@@ -86,7 +86,7 @@
 
   <!-- ========== 任务序列（v26：任务卡 + 回炉卡 两种卡） ========== -->
   <section class="page" id="page-tasks">
-    <div class="page-head"><h2>两张卡 · 任务卡 & 回炉卡</h2><p><b>任务卡</b>＝还没学过的任务（视频 + 阶段测）按序号 01→N 排列，周一三五看视频做题；学完一项可点「加入回炉」送进回炉队列。<b>回炉卡</b>＝已学专题的轮转队列（同名合并约 40 个），按<b>最久没做</b>排序，每周推 1 个：周末拿出这份纸质错题合集做，每道连对 2 次划掉，整个专题全划掉才毕业移出队列。<b>题和对错记在纸上，工作台只排期、不录题。</b></p></div>
+    <div class="page-head"><h2>两张卡 · 任务卡 & 回炉卡</h2><p><b>任务卡</b>＝还没学过的任务（视频 + 阶段测）按序号 01→N 排列，周一三五看视频做题；学完一项可点「加入回炉」送进回炉队列。<b>回炉卡</b>＝已学专题的轮转队列（同名合并约 40 个），按<b>最久没做</b>排序，每周推 1 个：<b>没轮到的专题也能提前打钩完成</b>；原来学过但清单里没有的可点「＋ 新增专题」加入。点完成时自动记时间，做题数／错题数／备注<b>想填就填</b>。每道连对 2 次划掉，整个专题全划掉才毕业移出队列。<b>题和对错主要记在纸上，工作台只排期+留记录。</b></p></div>
     <div class="card-switch" id="taskCardSwitch">
       <button class="cs-b on" data-action="task-card-tab" data-v="task">☰ 任务卡 · 视频 / 阶段测 01→N</button>
       <button class="cs-b" data-action="task-card-tab" data-v="review">↻ 回炉卡 · 轮转队列</button>
@@ -110,7 +110,7 @@
     </div>
 
     <div id="reviewCardPane" class="hidden">
-      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡＝<b>已学专题的轮转队列</b>。同名专题合并成一项（约 40 个，含 5 项补充），按<b>最久没做</b>排，每周推荐 1 个：周末拿出这项的<b>纸质错题合集</b>做，<b>每道题连对 2 次就划掉</b>、错的讲解后重做并清零；整个专题全划掉才点「毕业」，移出队列。做完点「排到队尾」，错题多就点「下周继续」置顶。新学一项在任务卡点「加入回炉」会置顶先做。<b>哪道连对、哪道还错都记在纸上，工作台不录题、不判对错</b>；这里只给题目／题意和典型例题帮你判断这是什么专题。可改每周做几个。</p></div>
+      <div class="card wptip"><p class="hint" id="rvIntro">回炉卡＝<b>已学专题的轮转队列</b>。同名专题合并成一项（约 40 个，含 5 项补充），按<b>最久没做</b>排，每周推荐 1 个：周末拿出这项的<b>纸质错题合集</b>做，<b>每道题连对 2 次就划掉</b>、错的讲解后重做；整个专题全划掉才点「毕业」，移出队列。<b>不必等轮到</b>：队列里任何一项点「✓ 打钩完成」就能先做、做完排到队尾；原来学过但清单里没有的，点「＋ 新增专题」加进来，同样能打钩、记录、毕业。点完成时<b>自动记下完成时间</b>，本次做了几题／错了几题／备注<b>想填就填</b>（不填也能完成），之后点开专题能看到历次记录。新学一项在任务卡点「加入回炉」会置顶先做。<b>哪道连对、哪道还错主要记在纸上，工作台不判对错</b>；这里给题目／题意和典型例题帮你判断这是什么专题。可改每周做几个。</p></div>
       <div class="overview-summary" id="rvSummary"></div>
       <div class="filter-row">
         <select id="rvRoundFilter"><option value="">全部轮次</option></select>
@@ -297,15 +297,15 @@
 <div class="toast hidden" id="toast"></div>
 <div id="printArea"></div>
 
-<script src="data.js?v39"></script>
-<script src="weekplan.js?v39"></script>
-<script src="path.js?v39"></script>
-<script src="topics.js?v39"></script>
-<script src="calcguide.js?v39"></script>
-<script src="classify.js?v39"></script>
-<script src="variants.js?v39"></script>
-<script src="calendar.js?v39"></script>
-<script src="sync.js?v39"></script>
-<script src="app.js?v39"></script>
+<script src="data.js?v40"></script>
+<script src="weekplan.js?v40"></script>
+<script src="path.js?v40"></script>
+<script src="topics.js?v40"></script>
+<script src="calcguide.js?v40"></script>
+<script src="classify.js?v40"></script>
+<script src="variants.js?v40"></script>
+<script src="calendar.js?v40"></script>
+<script src="sync.js?v40"></script>
+<script src="app.js?v40"></script>
 </body>
 </html>

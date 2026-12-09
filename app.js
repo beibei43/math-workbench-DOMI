@@ -6,7 +6,7 @@
 const $  = s => document.querySelector(s);
 const $$ = s => Array.prototype.slice.call(document.querySelectorAll(s));
 const D  = window.APP_DATA;
-const APP_VER = 'v39';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
+const APP_VER = 'v40';   /* 界面上可见的版本号：更新后数字变了，说明新文件已生效 */
 const GUIDE = window.TOPIC_GUIDE || {};
 const CALC = window.CALC_GUIDE || {};
 const TASKS = D.tasks;
@@ -2769,6 +2769,10 @@ document.addEventListener('click',e=>{
     /* v26 回炉卡：独立打钩，与本周回炉同步 */
     case 'task-card-tab': switchTaskCard(el.dataset.v); break;
     case 'rvq-done': rvqDone(el.dataset.mode); break;
+    case 'rvq-done-open': rvqDoneOpen(el.dataset.k, el.dataset.mode); break;
+    case 'rvq-done-save': rvqDoneSave(el.dataset.k, el.dataset.mode); break;
+    case 'rvq-add-open': rvqAddOpen(); break;
+    case 'rvq-add-save': rvqAddSave(); break;
     case 'rvq-grad-open': rvqGradOpen(); break;
     case 'rvq-grad-yes': rvqGradYes(el.dataset.k); break;
     case 'rvq-ungrad': rvqUngrad(el.dataset.k); break;
@@ -3115,18 +3119,92 @@ function rvqSorted(){
   });
 }
 function rvqCurrent(){ return rvqSorted().filter(x=>!x.graduated).slice(0,rvqState().per||1); }
+/* v40：完成不再直接落库——先弹「完成记录」框（时间自动带出，做题数/错题数/备注选填）。
+   任何专题都能打钩完成（不必等轮到）：队列每一项都有「✓ 打钩完成」，完成后排到队尾。
+   本周推荐的批量完成走同一个记录框，keys 用 | 分隔传进弹窗。 */
 function rvqDone(mode){
-  const q=rvqInit(), w=wkViewWeek(), cur=rvqCurrent();
+  const cur=rvqCurrent();
   if(!cur.length){ toast('队列里没有待做专题'); return; }
-  cur.forEach(x=>{
-    const it=q.items[x.key];
+  rvqDoneOpen(cur.map(x=>x.key).join('|'), mode);
+}
+function rvqDoneOpen(keysStr, mode){
+  const keys=String(keysStr||'').split('|').filter(Boolean);
+  const q=rvqState();
+  const names=keys.map(k=>q.items[k]&&q.items[k].title).filter(Boolean);
+  if(!names.length){ toast('找不到这个专题，请刷新后再试'); return; }
+  const w=wkViewWeek(), at=activeDate();
+  openSheet('回炉完成 · 记一笔', `<div class="card">
+    <p class="hint">专题：<b>${names.map(esc).join('、')}</b></p>
+    <p class="hint">完成时间：<b>${esc(at)}</b>（第 ${w} 周）· 下面的记录<b>想填就填，不填也能完成</b>；题和对错主要记在纸上，这里只留个大概。</p>
+    <label class="lbl">本次做了几题（选填）</label>
+    <input type="number" inputmode="numeric" min="0" id="rvqdTotal" placeholder="如 5">
+    <label class="lbl">其中错了几题（选填）</label>
+    <input type="number" inputmode="numeric" min="0" id="rvqdWrong" placeholder="如 2">
+    <label class="lbl">本次情况备注（选填）</label>
+    <input type="text" id="rvqdNote" placeholder="如：和差问题画线段图还不熟，下周再做">
+    <div class="btn-row">
+      <button class="btn" data-action="rvq-done-save" data-k="${esc(keysStr)}" data-mode="${mode||'tail'}">✓ 确认完成 · ${mode==='next'?'下周继续':'排到队尾'}</button>
+      <button class="btn ghost" data-action="close-sheet">取消</button>
+    </div>
+  </div>`);
+}
+function rvqDoneSave(keysStr, mode){
+  const keys=String(keysStr||'').split('|').filter(Boolean);
+  const q=rvqInit(), w=wkViewWeek(), at=activeDate();
+  const total=($('#rvqdTotal')&&$('#rvqdTotal').value.trim())||'';
+  const wrong=($('#rvqdWrong')&&$('#rvqdWrong').value.trim())||'';
+  const note=($('#rvqdNote')&&$('#rvqdNote').value.trim())||'';
+  keys.forEach(k=>{
+    const it=q.items[k]; if(!it) return;
+    if(!Array.isArray(it.logs)) it.logs=[];
+    it.logs.push({at, wk:w, total, wrong, note});
     it.lastWeek=w;
     if(mode==='next'){ q.pinSeq=(q.pinSeq||0)+1; it.pin=true; it.pinSeq=q.pinSeq; }
     else { it.pin=false; it.pinSeq=0; }
   });
-  const ws=weekState(); ws.done['W'+pad2(w)+'/review']=activeDate();
-  save(); renderAll();
-  toast(mode==='next'?'✓ 记下了：这几个专题下周仍排最前':'✓ 本周回炉做完了，这几个专题排到队尾');
+  const ws=weekState(); ws.done['W'+pad2(w)+'/review']=at;
+  save(); closeSheet(); renderAll();
+  toast('✓ 完成已记录 · '+(mode==='next'?'下周继续排最前':'排到队尾'));
+}
+/* v40：家长自己新增的回炉专题（原来学过、但不在执行表清单里）。
+   key 加 custom: 前缀避免和同名合并冲突；lastWeek=null 让它自然排到最前，做完同样排到队尾。 */
+function rvqAddOpen(){
+  openSheet('新增回炉专题', `<div class="card">
+    <p class="hint">原来学过、但不在回炉清单里的专题，加进来后就能像其它专题一样<b>打钩完成、记做题情况、毕业</b>。完成后同样排到队尾。</p>
+    <label class="lbl">专题名（必填）</label>
+    <input type="text" id="rvqaName" placeholder="如：循环小数">
+    <label class="lbl">题意说明（选填）</label>
+    <input type="text" id="rvqaNote" placeholder="一句话说明这是什么专题">
+    <div class="btn-row">
+      <button class="btn" data-action="rvq-add-save">加入回炉队列</button>
+      <button class="btn ghost" data-action="close-sheet">取消</button>
+    </div>
+  </div>`);
+}
+function rvqAddSave(){
+  const name=($('#rvqaName')&&$('#rvqaName').value.trim())||'';
+  const note=($('#rvqaNote')&&$('#rvqaNote').value.trim())||'';
+  if(!name){ toast('请填专题名'); return; }
+  const key='custom:'+name, q=rvqInit();
+  if(q.items[key]){ toast('这个专题已经在队列里了'); closeSheet(); return; }
+  q.items[key]={ title:name, lastWeek:null, graduated:false, pin:false, pinSeq:0,
+                 born:wkViewWeek(), from:'custom', note, logs:[] };
+  save(); closeSheet(); renderAll();
+  toast('✓ 已加入回炉队列：'+name);
+}
+/* 完成记录：最近一次摘要 + 详情里的历史列表 */
+function rvqLastLog(it){
+  const a=(it&&it.logs)||[];
+  return a.length?a[a.length-1]:null;
+}
+function rvqLogLine(l){
+  if(!l) return '';
+  return `${esc(l.at)}${l.total?' · 做 '+esc(l.total)+' 题':''}${l.wrong?' · 错 '+esc(l.wrong)+' 题':''}${l.note?' · '+esc(l.note):''}`;
+}
+function rvqLogHTML(it){
+  const a=((it&&it.logs)||[]).slice().reverse();
+  if(!a.length) return '<p class="hint">还没有完成记录。做完点「✓ 打钩完成」，就能留下时间和做题情况。</p>';
+  return a.slice(0,12).map(l=>`<div class="rvq-log"><b>${esc(l.at)}</b> · 第 ${l.wk} 周${l.total?' · 做 '+esc(l.total)+' 题':''}${l.wrong?' · 错 '+esc(l.wrong)+' 题':''}${l.note?`<div class="rvq-log-note">${esc(l.note)}</div>`:''}</div>`).join('');
 }
 function rvqGraduate(key){
   const q=rvqInit(), it=q.items[key]; if(!it) return;
@@ -3572,38 +3650,42 @@ function renderReview(){
   const sm=$('#rvSummary');
   if(sm) sm.innerHTML=`<span>在队专题 <b>${all.length-gradN}</b> 个</span><span>本周推荐 <b>${cur.length}</b> 个</span><span>已毕业 <b>${gradN}</b> 个</span><span>每周做 <b>${q.per}</b> 个 <button class="linkbtn" data-action="rvq-per">改</button></span>`;
   const nowCard=`<div class="card rvq-nowcard">
-    <p class="hint">本周回炉 · 拿出对应纸质错题合集做</p>
-    ${cur.length?cur.map(x=>`<h3>${esc(x.title)}</h3><p class="hint">上次：${x.lastWeek==null?'还没做过':'第 '+x.lastWeek+' 周'}${x.pin?' · 置顶（下周继续）':''}</p>`).join(''):'<h3>队列空了 / 都毕业了</h3>'}
+    <p class="hint">本周推荐 · 拿出对应纸质错题合集做（<b>没轮到的也能提前做</b>：下面队列里点该专题的「✓ 打钩完成」即可）</p>
+    ${cur.length?cur.map(x=>`<h3>${esc(x.title)}</h3><p class="hint">上次：${x.lastWeek==null?'还没做过':'第 '+x.lastWeek+' 周'}${rvqLastLog(x)?' · '+esc(rvqLogLine(rvqLastLog(x))):''}${x.pin?' · 置顶（下周继续）':''}</p>`).join(''):'<h3>队列空了 / 都毕业了</h3>'}
     <p class="hint">每道连对 2 次划掉，错的讲解重做；整个专题全划掉才毕业。题和对错记在纸上。</p>
     <div class="btn-row">
-      <button class="btn" data-action="rvq-done" data-mode="tail">✓ 本周做过了 · 排到队尾</button>
+      <button class="btn" data-action="rvq-done" data-mode="tail">✓ 本周推荐的做过了 · 记一笔</button>
       <button class="btn ghost" data-action="rvq-done" data-mode="next">↻ 做过了 · 下周继续</button>
       <button class="btn ghost danger" data-action="rvq-grad-open">🎓 整个专题毕业</button>
     </div></div>`;
   const list=all.filter(x=>RVQ_SHOW_GRAD||!x.graduated);
-  const bar=`<div class="rvq-bar"><button class="btn small ghost" data-action="rvq-togglegrad">${RVQ_SHOW_GRAD?'隐藏':'显示'}已毕业（${gradN}）</button><span class="hint">按<b>最久没做</b>排，置顶的先做；做完排到队尾。点○可置顶。</span></div>`;
+  const bar=`<div class="rvq-bar"><button class="btn small ghost" data-action="rvq-togglegrad">${RVQ_SHOW_GRAD?'隐藏':'显示'}已毕业（${gradN}）</button><button class="btn small ghost" data-action="rvq-add-open">＋ 新增专题</button><span class="hint">按<b>最久没做</b>排，置顶的先做；本周没轮到的专题也能点「✓ 打钩完成」，做完排到队尾。</span></div>`;
   root.innerHTML=nowCard+bar+(list.length?list.map(x=>{
     const guide=rvGuideOf(x)||{}, ex=(guide.examples||[])[0];
-    const msN=rvMistakesOf(x).length;
+    const msN=rvMistakesOf(x).length, lg=rvqLastLog(x);
+    const src=x.from==='task'?'新学加入':(x.from==='custom'?'自己新增':'执行表专题');
     return `<div class="task-item rv-item ${x.graduated?'is-done':''} ${x.pin?'is-pinned':''}" data-action="rvq-preview" data-k="${esc(x.key)}">
       <button class="tick" data-action="rvq-pin" data-k="${esc(x.key)}">${x.graduated?'✓':(x.pin?'▲':'○')}</button>
       <div class="body">
         <p>${esc(x.title)}</p>
-        <p class="ti-calc">${x.lastWeek==null?'还没做过':'上次第 '+x.lastWeek+' 周'} · ${x.pin?'置顶 · ':''}${x.graduated?'已毕业':(x.from==='task'?'新学加入':'执行表专题')}</p>
+        <p class="ti-calc">${x.lastWeek==null?'还没做过':'上次第 '+x.lastWeek+' 周'} · ${x.pin?'置顶 · ':''}${src}${x.note?' · '+esc(x.note):''}</p>
         ${ex?`<p class="ti-ex">例：${esc(clip(ex.q,52))}</p>`:''}
+        ${lg?`<p class="ti-log">✓ 最近 ${esc(rvqLogLine(lg))}</p>`:''}
         <button class="linkbtn rv-qbtn" data-action="rvq-questions" data-k="${esc(x.key)}">看题目 / 题意${msN?' · '+msN+' 道在册错题':''} ›</button>
-        ${x.graduated?`<button class="linkbtn" data-action="rvq-ungrad" data-k="${esc(x.key)}">↩ 放回队列</button>`:''}
+        ${x.graduated?'<button class="linkbtn" data-action="rvq-ungrad" data-k="'+esc(x.key)+'">↩ 放回队列</button>':`<button class="btn small rvq-do" data-action="rvq-done-open" data-k="${esc(x.key)}" data-mode="tail">✓ 打钩完成</button>`}
       </div></div>`;
-  }).join(''):'<div class="card"><p class="hint">没有符合条件的专题。</p></div>');
+  }).join(''):'<div class="card"><p class="hint">没有符合条件的专题。点上面「＋ 新增专题」加一个。</p></div>');
 }
 function rvqPreview(key){
   const it=rvqState().items[key]; if(!it) return;
   openSheet(it.title+' · 回炉专题', `<div class="card">
-    <p class="hint">${it.lastWeek==null?'还没做过':'上次第 '+it.lastWeek+' 周'} · ${it.graduated?'已毕业':(it.from==='task'?'新学加入':'执行表专题')}</p>
+    <p class="hint">${it.lastWeek==null?'还没做过':'上次第 '+it.lastWeek+' 周'} · ${it.graduated?'已毕业':(it.from==='task'?'新学加入':(it.from==='custom'?'自己新增':'执行表专题'))}${it.note?' · '+esc(it.note):''}</p>
     ${rvqQuestionsHTML(it)}
+    <h4>完成记录（做题数 / 错题数 / 备注，选填）</h4>
+    ${rvqLogHTML(it)}
     <div class="btn-row">
       ${it.graduated?`<button class="btn" data-action="rvq-ungrad" data-k="${esc(key)}">↩ 放回队列</button>`
-        :`<button class="btn ghost" data-action="rvq-pin" data-k="${esc(key)}">${it.pin?'取消置顶':'▲ 置顶下周先做'}</button><button class="btn ghost danger" data-action="rvq-grad-yes" data-k="${esc(key)}">🎓 毕业</button>`}
+        :`<button class="btn" data-action="rvq-done-open" data-k="${esc(key)}" data-mode="tail">✓ 打钩完成</button><button class="btn ghost" data-action="rvq-pin" data-k="${esc(key)}">${it.pin?'取消置顶':'▲ 置顶下周先做'}</button><button class="btn ghost danger" data-action="rvq-grad-yes" data-k="${esc(key)}">🎓 毕业</button>`}
       <button class="btn ghost" data-action="close-sheet">关闭</button></div>
   </div>`);
 }
@@ -4024,11 +4106,13 @@ function weekStepBody(w,st,unlocked,done){
     const q=rvqInit(), cur=rvqCurrent(), d=ws.done['W'+pad2(w)+'/review'];
     if(!cur.length) return '<p class="hint">回炉队列里暂时没有待做专题（都毕业了）。到任务卡把新学的一项「加入回炉」就能继续。</p>';
     return `<div class="rvq-nowcard">
-      <p class="hint">本周回炉 <b>${cur.map(x=>esc(x.title)).join('、')}</b>：拿出这份纸质错题合集，做里面还没划掉的题。<b>每道连对 2 次划掉</b>，错的讲解后重做；整个专题的题都划掉才毕业。题和对错记在纸上，工作台只排「这周做哪个」。</p>
+      <p class="hint">本周推荐 <b>${cur.map(x=>esc(x.title)).join('、')}</b>：拿出这份纸质错题合集，做里面还没划掉的题。<b>每道连对 2 次划掉</b>，错的讲解后重做；整个专题的题都划掉才毕业。题和对错记在纸上，工作台只排「这周做哪个」。</p>
+      <p class="hint">没轮到的专题要提前做？到回炉卡点那一项的「✓ 打钩完成」即可；原来学过但清单里没有的，点「＋ 新增专题」加进来。</p>
       <div class="btn-row">
-        <button class="btn ${d?'ghost':''}" data-action="rvq-done" data-mode="tail">✓ 本周做过了 · 排到队尾</button>
+        <button class="btn ${d?'ghost':''}" data-action="rvq-done" data-mode="tail">✓ 本周推荐的做过了 · 记一笔</button>
         <button class="btn ghost" data-action="rvq-done" data-mode="next">↻ 做过了 · 错题多，下周继续</button>
         <button class="btn ghost danger" data-action="rvq-grad-open">🎓 整个专题毕业了</button>
+        <button class="btn ghost" data-action="rvq-add-open">＋ 新增专题</button>
       </div>
       ${d?`<p class="hint">已于 ${esc(d)} 记过本周回炉。</p>`:''}
     </div>`;
